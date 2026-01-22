@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Safe Hub | Phone Auth</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --bg: #0f172a; --accent: #8b5cf6; --text: #f8fafc; }
+        body { background: var(--bg); color: var(--text); font-family: sans-serif; margin: 0; display: flex; height: 100vh; }
+        
+        /* Экран входа */
+        #authScreen { position: fixed; inset: 0; background: var(--bg); z-index: 1000; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+        .auth-box { background: #1e293b; padding: 40px; border-radius: 20px; text-align: center; width: 300px; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: white; }
+        .btn { width: 100%; padding: 12px; border-radius: 10px; border: none; background: var(--accent); color: white; font-weight: bold; cursor: pointer; }
+        
+        /* Основной интерфейс */
+        .sidebar { width: 300px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; }
+        .main { flex: 1; display: flex; flex-direction: column; }
+        #list { flex: 1; overflow-y: auto; }
+        .item { padding: 15px; border-bottom: 1px solid #334155; cursor: pointer; }
+        .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { padding: 10px; border-radius: 10px; max-width: 70%; }
+        .sent { align-self: flex-end; background: var(--accent); }
+        .received { align-self: flex-start; background: #334155; }
+        footer { padding: 15px; display: flex; gap: 10px; background: #1e293b; }
+    </style>
+</head>
+<body>
+
+    <div id="authScreen">
+        <div class="auth-box">
+            <h2 style="color: var(--accent)">Safe Hub</h2>
+            <div id="phoneInputSection">
+                <input type="text" id="phoneNum" placeholder="+7 777 000 00 00">
+                <div id="recaptcha-container"></div> 
+                <button class="btn" onclick="sendSMS()">Получить код</button>
+            </div>
+            <div id="codeInputSection" style="display: none;">
+                <input type="text" id="smsCode" placeholder="Код из SMS">
+                <button class="btn" onclick="confirmCode()">Войти</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div id="myPhone" style="padding: 20px; font-weight: bold; border-bottom: 1px solid #334155;"></div>
+        <div id="list"></div>
+        <button onclick="newGroup()" style="padding: 15px; background: #22c55e; border: none; color: white; cursor: pointer;">+ Группа</button>
+    </div>
+
+    <div class="main">
+        <header style="padding: 15px; background: #1e293b;"><b id="chatName">Выберите чат</b></header>
+        <div class="messages" id="msgBox"></div>
+        <footer>
+            <input type="text" id="msgInp" placeholder="Ваше сообщение...">
+            <button onclick="sendMsg()" class="btn" style="width: auto;">Отправить</button>
+        </footer>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getDatabase, ref, set, onValue, push, onDisconnect } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCGAxQalQWQD9BB2ExxBuGKG0zMmSUmnj4",
+            authDomain: "planning-with-ai-948ba.firebaseapp.com",
+            databaseURL: "https://planning-with-ai-948ba-default-rtdb.firebaseio.com",
+            projectId: "planning-with-ai-948ba",
+            storageBucket: "planning-with-ai-948ba.firebasestorage.app",
+            messagingSenderId: "496797499992",
+            appId: "1:496797499992:web:d8045ead0ee7efcf61c02d"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+        const peer = new Peer();
+
+        let verifyRes, me, currentPeer, targetId;
+
+        // Настройка ReCAPTCHA
+        window.onload = () => {
+            window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+                'size': 'invisible'
+            });
+        };
+
+        window.sendSMS = () => {
+            const num = document.getElementById('phoneNum').value;
+            signInWithPhoneNumber(auth, num, window.recaptchaVerifier)
+                .then(res => {
+                    verifyRes = res;
+                    document.getElementById('phoneInputSection').style.display = 'none';
+                    document.getElementById('codeInputSection').style.display = 'block';
+                }).catch(err => alert("Ошибка! Проверьте домены в Firebase или номер: " + err.message));
+        };
+
+        window.confirmCode = () => {
+            const code = document.getElementById('smsCode').value;
+            verifyRes.confirm(code).catch(() => alert("Неверный код!"));
+        };
+
+        onAuthStateChanged(auth, user => {
+            if(user) {
+                me = user;
+                document.getElementById('authScreen').style.display = 'none';
+                document.getElementById('myPhone').innerText = user.phoneNumber;
+                initPeer();
+            }
+        });
+
+        function initPeer() {
+            peer.on('open', id => {
+                set(ref(db, 'online/' + id), { id, name: me.phoneNumber });
+                onDisconnect(ref(db, 'online/' + id)).remove();
+                loadList();
+            });
+            peer.on('connection', c => {
+                c.on('data', d => appendMsg(d.from, d.text, 'received'));
+            });
+        }
+
+        function loadList() {
+            onValue(ref(db, 'online/'), snap => {
+                const list = document.getElementById('list');
+                list.innerHTML = "";
+                snap.forEach(c => {
+                    const u = c.val();
+                    if(u.id === peer.id) return;
+                    const d = document.createElement('div');
+                    d.className = "item";
+                    d.innerText = u.name;
+                    d.onclick = () => { targetId = u.id; document.getElementById('chatName').innerText = u.name; };
+                    list.appendChild(d);
+                });
+            });
+        }
+
+        window.sendMsg = () => {
+            const t = document.getElementById('msgInp').value;
+            if(!t || !targetId) return;
+            const c = peer.connect(targetId);
+            c.on('open', () => {
+                c.send({ from: me.phoneNumber, text: t });
+                appendMsg("Вы", t, 'sent');
+                document.getElementById('msgInp').value = "";
+            });
+        };
+
+        function appendMsg(f, t, type) {
+            const b = document.getElementById('msgBox');
+            b.innerHTML += `<div class="msg ${type}"><small>${f}</small><br>${t}</div>`;
+            b.scrollTop = b.scrollHeight;
+        }
+    </script>
+</body>
+</html>
