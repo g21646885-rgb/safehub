@@ -3,158 +3,318 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Safe Hub | Phone Auth</title>
-    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <title>Safe Hub | Fixed Edition</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
-        :root { --bg: #0f172a; --accent: #8b5cf6; --text: #f8fafc; }
-        body { background: var(--bg); color: var(--text); font-family: sans-serif; margin: 0; display: flex; height: 100vh; }
+        /* Стили остаются без изменений, добавлены только технические классы */
+        :root {
+            --bg: #09090b; --side: #111114; --accent: #a855f7; --text: #fafafa;
+            --dim: #71717a; --border: #27272a; --msg-s: #6b21a8; --msg-r: #18181b;
+            --header: #18181b;
+        }
+        [data-theme="light"] {
+            --bg: #f8fafc; --side: #ffffff; --accent: #7c3aed; --text: #1e293b;
+            --dim: #64748b; --border: #e2e8f0; --msg-s: #7c3aed; --msg-r: #f1f5f9;
+            --header: #f1f5f9;
+        }
+        * { box-sizing: border-box; transition: 0.2s ease; }
+        body { margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 380px; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .side-head { padding: 15px; border-bottom: 1px solid var(--border); }
+        .top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .search-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; }
+        .search-box input { background: transparent; border: none; color: var(--text); margin-left: 8px; outline: none; width: 100%; }
+        .filters { display: flex; gap: 5px; margin-top: 10px; overflow-x: auto; padding-bottom: 5px; }
+        .filter-btn { padding: 6px 15px; border-radius: 20px; font-size: 12px; background: var(--border); cursor: pointer; white-space: nowrap; border: none; color: var(--text); }
+        .filter-btn.active { background: var(--accent); color: white; }
+        .chat-list { flex: 1; overflow-y: auto; }
+        .chat-card { display: flex; padding: 15px; cursor: pointer; border-bottom: 1px solid var(--border); align-items: center; gap: 12px; }
+        .chat-card:hover { background: var(--header); }
+        .chat-card.active { border-left: 4px solid var(--accent); background: var(--header); }
+        .avatar { width: 50px; height: 50px; border-radius: 15px; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; position: relative; }
+        .online-dot { width: 12px; height: 12px; background: #22c55e; border-radius: 50%; position: absolute; right: -2px; bottom: -2px; border: 2px solid var(--side); }
+        .main { flex: 1; display: flex; flex-direction: column; background: var(--bg); }
+        .chat-info-bar { height: 70px; background: var(--header); padding: 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+        .messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+        .msg { max-width: 70%; position: relative; padding: 10px 15px; border-radius: 18px; font-size: 14px; cursor: pointer; overflow-wrap: break-word; }
+        .msg.sent { align-self: flex-end; background: var(--msg-s); color: white; border-bottom-right-radius: 4px; }
+        .msg.received { align-self: flex-start; background: var(--msg-r); border-bottom-left-radius: 4px; }
+        .msg img, .msg video { max-width: 100%; border-radius: 10px; margin-top: 5px; }
+        .msg-meta { font-size: 10px; opacity: 0.7; margin-top: 5px; display: flex; justify-content: flex-end; gap: 5px; }
+        .input-bar { padding: 15px 25px; background: var(--side); display: flex; align-items: center; gap: 15px; border-top: 1px solid var(--border); position: relative; }
+        .input-bar input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 12px; border-radius: 12px; outline: none; }
+        .icon-btn { color: var(--dim); cursor: pointer; font-size: 20px; }
+        .icon-btn:hover { color: var(--accent); }
+        #settingsModal { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; z-index: 100; }
+        .modal-box { background: var(--side); padding: 30px; border-radius: 20px; width: 350px; text-align: center; }
+        .modal-box input { width: 100%; padding: 10px; margin: 10px 0; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--text); }
         
-        /* Экран входа */
-        #authScreen { position: fixed; inset: 0; background: var(--bg); z-index: 1000; display: flex; align-items: center; justify-content: center; flex-direction: column; }
-        .auth-box { background: #1e293b; padding: 40px; border-radius: 20px; text-align: center; width: 300px; }
-        input { width: 100%; padding: 12px; margin: 10px 0; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: white; }
-        .btn { width: 100%; padding: 12px; border-radius: 10px; border: none; background: var(--accent); color: white; font-weight: bold; cursor: pointer; }
-        
-        /* Основной интерфейс */
-        .sidebar { width: 300px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; }
-        .main { flex: 1; display: flex; flex-direction: column; }
-        #list { flex: 1; overflow-y: auto; }
-        .item { padding: 15px; border-bottom: 1px solid #334155; cursor: pointer; }
-        .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-        .msg { padding: 10px; border-radius: 10px; max-width: 70%; }
-        .sent { align-self: flex-end; background: var(--accent); }
-        .received { align-self: flex-start; background: #334155; }
-        footer { padding: 15px; display: flex; gap: 10px; background: #1e293b; }
+        /* Элементы для новых функций */
+        #emojiPicker { position: absolute; bottom: 80px; left: 25px; background: var(--header); border: 1px solid var(--border); padding: 10px; border-radius: 10px; display: none; grid-template-columns: repeat(5, 1fr); gap: 10px; z-index: 10; font-size: 20px; }
+        .recording-active { color: #ef4444 !important; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+        .chat-card.unread-mark::after { content: ''; width: 10px; height: 10px; background: var(--accent); border-radius: 50%; position: absolute; right: 15px; }
     </style>
 </head>
-<body>
+<body data-theme="dark">
 
-    <div id="authScreen">
-        <div class="auth-box">
-            <h2 style="color: var(--accent)">Safe Hub</h2>
-            <div id="phoneInputSection">
-                <input type="text" id="phoneNum" placeholder="+7 777 000 00 00">
-                <div id="recaptcha-container"></div> 
-                <button class="btn" onclick="sendSMS()">Получить код</button>
-            </div>
-            <div id="codeInputSection" style="display: none;">
-                <input type="text" id="smsCode" placeholder="Код из SMS">
-                <button class="btn" onclick="confirmCode()">Войти</button>
-            </div>
+    <input type="file" id="hiddenFileInp" style="display:none" onchange="handleFileUpload(event)">
+
+    <div id="settingsModal">
+        <div class="modal-box">
+            <h3 style="margin-top:0">Профиль</h3>
+            <div class="avatar" style="margin: 0 auto 15px; width: 80px; height: 80px; font-size: 30px;" id="prefAvatar">U</div>
+            <input type="text" id="newName" placeholder="Ваше имя">
+            <button class="filter-btn active" style="width:100%" onclick="saveProfile()">Сохранить</button>
+            <button class="filter-btn" style="width:100%; margin-top:10px" onclick="toggleSettings()">Закрыть</button>
+            <hr style="border: 0; border-top: 1px solid var(--border); margin: 20px 0;">
+            <button class="filter-btn" style="width:100%; color:#ef4444" onclick="location.href='/register.html'">Выйти</button>
         </div>
     </div>
 
     <div class="sidebar">
-        <div id="myPhone" style="padding: 20px; font-weight: bold; border-bottom: 1px solid #334155;"></div>
-        <div id="list"></div>
-        <button onclick="newGroup()" style="padding: 15px; background: #22c55e; border: none; color: white; cursor: pointer;">+ Группа</button>
+        <div class="side-head">
+            <div class="top-row">
+                <h2 style="margin:0; color:var(--accent)">Safe Hub</h2>
+                <div style="display:flex; gap:15px">
+                    <i class="fas fa-adjust icon-btn" onclick="toggleTheme()"></i>
+                    <i class="fas fa-cog icon-btn" onclick="toggleSettings()"></i>
+                </div>
+            </div>
+            <div class="search-box">
+                <i class="fas fa-search" style="color:var(--dim)"></i>
+                <input type="text" placeholder="Поиск сообщений...">
+            </div>
+            <div class="filters">
+                <button class="filter-btn active" onclick="filterType('all', this)">Все</button>
+                <button class="filter-btn" onclick="filterType('unread', this)">Непрочитанные</button>
+                <button class="filter-btn" onclick="filterType('group', this)">Группы</button>
+                <button class="filter-btn" onclick="filterType('fav', this)">Избранное</button>
+            </div>
+        </div>
+        <div class="chat-list" id="chatsContainer"></div>
+        <button class="filter-btn active" style="margin: 10px; border-radius: 10px;" onclick="addSomething()">+ Создать / Добавить</button>
     </div>
 
     <div class="main">
-        <header style="padding: 15px; background: #1e293b;"><b id="chatName">Выберите чат</b></header>
+        <div class="chat-info-bar">
+            <div style="display:flex; align-items:center; gap:12px">
+                <div class="avatar" id="headerAvatar" style="width:40px; height:40px">?</div>
+                <div>
+                    <b id="activeName">Выберите чат</b>
+                    <div style="font-size:11px; color:#22c55e" id="activeStatus"></div>
+                </div>
+            </div>
+            <div style="display:flex; gap:20px" class="icon-btn">
+                <i class="fas fa-phone"></i>
+                <i class="fas fa-video"></i>
+                <i class="fas fa-ellipsis-v"></i>
+            </div>
+        </div>
+
         <div class="messages" id="msgBox"></div>
-        <footer>
-            <input type="text" id="msgInp" placeholder="Ваше сообщение...">
-            <button onclick="sendMsg()" class="btn" style="width: auto;">Отправить</button>
-        </footer>
+
+        <div class="input-bar">
+            <div id="emojiPicker">
+                <span onclick="insertEmoji('😊')">😊</span><span onclick="insertEmoji('😂')">😂</span>
+                <span onclick="insertEmoji('👍')">👍</span><span onclick="insertEmoji('🔥')">🔥</span>
+                <span onclick="insertEmoji('❤️')">❤️</span>
+            </div>
+            <i class="fas fa-paperclip icon-btn" onclick="document.getElementById('hiddenFileInp').click()"></i>
+            <input type="text" id="msgInp" placeholder="Написать сообщение..." onkeydown="if(event.key==='Enter') send()">
+            <i class="far fa-smile icon-btn" onclick="toggleEmoji()"></i>
+            <i class="fas fa-microphone icon-btn" id="micBtn" onclick="toggleVoice()"></i>
+            <button class="filter-btn active" style="padding:10px 20px" onclick="send()">➤</button>
+        </div>
     </div>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getDatabase, ref, set, onValue, push, onDisconnect } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+        import { getDatabase, ref, set, push, onChildAdded, onValue, remove, serverTimestamp, off } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCGAxQalQWQD9BB2ExxBuGKG0zMmSUmnj4",
             authDomain: "planning-with-ai-948ba.firebaseapp.com",
             databaseURL: "https://planning-with-ai-948ba-default-rtdb.firebaseio.com",
             projectId: "planning-with-ai-948ba",
-            storageBucket: "planning-with-ai-948ba.firebasestorage.app",
+            storageBucket: "planning-with-ai-948ba.appspot.com",
             messagingSenderId: "496797499992",
             appId: "1:496797499992:web:d8045ead0ee7efcf61c02d"
         };
 
         const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
         const db = getDatabase(app);
-        const peer = new Peer();
+        const myPhone = localStorage.getItem('chat_phone');
+        let myName = localStorage.getItem('chat_name');
+        let currentChat = null;
+        let mediaRecorder;
+        let audioChunks = [];
 
-        let verifyRes, me, currentPeer, targetId;
+        if(!myPhone) window.location.href = '/register.html';
 
-        // Настройка ReCAPTCHA
-        window.onload = () => {
-            window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-                'size': 'invisible'
+        // --- Исправление отправки сообщений ---
+        window.send = (extraData = {}) => {
+            const inp = document.getElementById('msgInp');
+            if((!inp.value.trim() && !extraData.file && !extraData.audio) || !currentChat) return;
+            
+            const path = currentChat.type === 'group' ? `msgs/groups/${currentChat.id}` : `msgs/p2p/${[myPhone, currentChat.id].sort().join('_')}`;
+            push(ref(db, path), { 
+                name: myName, 
+                phone: myPhone, 
+                text: inp.value, 
+                time: serverTimestamp(),
+                ...extraData 
             });
-        };
+            inp.value = '';
+            document.getElementById('emojiPicker').style.display = 'none';
+        }
 
-        window.sendSMS = () => {
-            const num = document.getElementById('phoneNum').value;
-            signInWithPhoneNumber(auth, num, window.recaptchaVerifier)
-                .then(res => {
-                    verifyRes = res;
-                    document.getElementById('phoneInputSection').style.display = 'none';
-                    document.getElementById('codeInputSection').style.display = 'block';
-                }).catch(err => alert("Ошибка! Проверьте домены в Firebase или номер: " + err.message));
-        };
+        // --- Фильтры (функциональность) ---
+        window.filterType = (type, btn) => {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const cards = document.querySelectorAll('.chat-card');
+            cards.forEach(c => {
+                c.style.display = 'flex';
+                if(type === 'unread' && !c.classList.contains('unread-mark')) c.style.display = 'none';
+                if(type === 'group' && !c.dataset.type.includes('group')) c.style.display = 'none';
+            });
+        }
 
-        window.confirmCode = () => {
-            const code = document.getElementById('smsCode').value;
-            verifyRes.confirm(code).catch(() => alert("Неверный код!"));
-        };
+        // --- Файлы и Фото ---
+        window.handleFileUpload = (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const type = file.type.split('/')[0];
+                send({ file: e.target.result, fileName: file.name, fileType: file.type });
+            };
+            reader.readAsDataURL(file);
+        }
 
-        onAuthStateChanged(auth, user => {
-            if(user) {
-                me = user;
-                document.getElementById('authScreen').style.display = 'none';
-                document.getElementById('myPhone').innerText = user.phoneNumber;
-                initPeer();
+        // --- Голосовые сообщения ---
+        window.toggleVoice = async () => {
+            const btn = document.getElementById('micBtn');
+            if (!mediaRecorder || mediaRecorder.state === "inactive") {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+                mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const reader = new FileReader();
+                    reader.onload = (e) => send({ audio: e.target.result });
+                    reader.readAsDataURL(blob);
+                };
+                mediaRecorder.start();
+                btn.classList.add('recording-active');
+            } else {
+                mediaRecorder.stop();
+                btn.classList.remove('recording-active');
             }
+        }
+
+        // --- Смайлики ---
+        window.toggleEmoji = () => {
+            const p = document.getElementById('emojiPicker');
+            p.style.display = p.style.display === 'grid' ? 'none' : 'grid';
+        }
+        window.insertEmoji = (emoji) => {
+            document.getElementById('msgInp').value += emoji;
+        }
+
+        // --- Остальная логика (профиль, чаты) ---
+        document.getElementById('prefAvatar').innerText = myName ? myName[0] : 'U';
+        document.getElementById('newName').value = myName || '';
+
+        window.toggleSettings = () => {
+            const m = document.getElementById('settingsModal');
+            m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        window.saveProfile = () => {
+            const n = document.getElementById('newName').value;
+            if(n) {
+                localStorage.setItem('chat_name', n);
+                set(ref(db, 'users/' + myPhone), { name: n, phone: myPhone });
+                location.reload();
+            }
+        }
+
+        window.toggleTheme = () => {
+            const b = document.body;
+            b.setAttribute('data-theme', b.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+        }
+
+        window.addSomething = () => {
+            const mode = confirm("ОК - Добавить по номеру\nОтмена - Создать группу");
+            if(mode) {
+                const p = prompt("Введите номер:");
+                if(p) set(ref(db, `user_chats/${myPhone}/${p}`), { name: "Пользователь "+p, id: p, type: 'p2p' });
+            } else {
+                const g = prompt("Название группы:");
+                if(g) {
+                    const id = 'grp_'+Date.now();
+                    set(ref(db, `user_chats/${myPhone}/${id}`), { name: g, id: id, type: 'group' });
+                }
+            }
+        }
+
+        onChildAdded(ref(db, `user_chats/${myPhone}`), (snap) => {
+            const chat = snap.val();
+            const div = document.createElement('div');
+            div.className = 'chat-card unread-mark';
+            div.dataset.type = chat.type;
+            div.id = 'chat-' + chat.id;
+            div.innerHTML = `
+                <div class="avatar">${chat.name[0]}<div class="online-dot"></div></div>
+                <div style="flex:1">
+                    <div style="display:flex; justify-content:space-between"><b>${chat.name}</b><small>Safe</small></div>
+                    <div style="font-size:12px; color:var(--dim); margin-top:4px">Нажмите для общения</div>
+                </div>
+            `;
+            div.onclick = () => {
+                div.classList.remove('unread-mark');
+                selectChat(chat);
+            };
+            document.getElementById('chatsContainer').appendChild(div);
         });
 
-        function initPeer() {
-            peer.on('open', id => {
-                set(ref(db, 'online/' + id), { id, name: me.phoneNumber });
-                onDisconnect(ref(db, 'online/' + id)).remove();
-                loadList();
-            });
-            peer.on('connection', c => {
-                c.on('data', d => appendMsg(d.from, d.text, 'received'));
-            });
-        }
+        window.selectChat = (chat) => {
+            currentChat = chat;
+            document.getElementById('activeName').innerText = chat.name;
+            document.getElementById('headerAvatar').innerText = chat.name[0];
+            document.getElementById('msgBox').innerHTML = '';
+            document.querySelectorAll('.chat-card').forEach(c => c.classList.remove('active'));
+            document.getElementById('chat-'+chat.id).classList.add('active');
 
-        function loadList() {
-            onValue(ref(db, 'online/'), snap => {
-                const list = document.getElementById('list');
-                list.innerHTML = "";
-                snap.forEach(c => {
-                    const u = c.val();
-                    if(u.id === peer.id) return;
-                    const d = document.createElement('div');
-                    d.className = "item";
-                    d.innerText = u.name;
-                    d.onclick = () => { targetId = u.id; document.getElementById('chatName').innerText = u.name; };
-                    list.appendChild(d);
-                });
+            const path = chat.type === 'group' ? `msgs/groups/${chat.id}` : `msgs/p2p/${[myPhone, chat.id].sort().join('_')}`;
+            off(ref(db, path));
+            onChildAdded(ref(db, path), (snap) => {
+                const m = snap.val();
+                const d = document.createElement('div');
+                d.className = `msg ${m.phone === myPhone ? 'sent' : 'received'}`;
+                
+                let content = `<div style="font-size:11px; font-weight:bold; margin-bottom:4px">${m.name}</div>`;
+                if (m.text) content += `<div>${m.text}</div>`;
+                if (m.file) {
+                    if (m.fileType.startsWith('image')) content += `<img src="${m.file}">`;
+                    else if (m.fileType.startsWith('video')) content += `<video controls src="${m.file}"></video>`;
+                    else content += `<a href="${m.file}" download="${m.fileName}" style="color:inherit">📎 ${m.fileName}</a>`;
+                }
+                if (m.audio) content += `<audio controls src="${m.audio}" style="width:200px; height:30px"></audio>`;
+                
+                content += `<div class="msg-meta">Now <i class="fas fa-check-double"></i></div>`;
+                d.innerHTML = content;
+                
+                d.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    if(confirm("Удалить сообщение?")) remove(ref(db, `${path}/${snap.key}`));
+                };
+                document.getElementById('msgBox').appendChild(d);
+                document.getElementById('msgBox').scrollTop = document.getElementById('msgBox').scrollHeight;
             });
-        }
-
-        window.sendMsg = () => {
-            const t = document.getElementById('msgInp').value;
-            if(!t || !targetId) return;
-            const c = peer.connect(targetId);
-            c.on('open', () => {
-                c.send({ from: me.phoneNumber, text: t });
-                appendMsg("Вы", t, 'sent');
-                document.getElementById('msgInp').value = "";
-            });
-        };
-
-        function appendMsg(f, t, type) {
-            const b = document.getElementById('msgBox');
-            b.innerHTML += `<div class="msg ${type}"><small>${f}</small><br>${t}</div>`;
-            b.scrollTop = b.scrollHeight;
         }
     </script>
 </body>

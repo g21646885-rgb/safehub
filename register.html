@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Вход | Safe Hub</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* Базовые переменные для светлой темы (как в WhatsApp) */
+        :root { 
+            --bg: #f0f2f5; 
+            --card-bg: #ffffff; 
+            --accent: #8b5cf6; 
+            --text: #3b3b3b; 
+            --instr-text: #54656f;
+            --input-border: #e9edef;
+            --input-bg: #ffffff;
+        }
+
+        /* Переменные для темной темы */
+        [data-theme="dark"] {
+            --bg: #09090b; 
+            --card-bg: #111114; 
+            --accent: #a855f7; 
+            --text: #fafafa; 
+            --instr-text: #71717a;
+            --input-border: #27272a;
+            --input-bg: #18181b;
+        }
+
+        body { 
+            background: var(--bg); 
+            font-family: 'Segoe UI', sans-serif; 
+            margin: 0; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            transition: background 0.3s ease;
+        }
+
+        .login-card { 
+            background: var(--card-bg); 
+            padding: 40px; 
+            border-radius: 3px; 
+            box-shadow: 0 17px 50px 0 rgba(0,0,0,.19); 
+            width: 100%; 
+            max-width: 450px; 
+            text-align: center; 
+            position: relative;
+            transition: background 0.3s ease;
+        }
+
+        /* Кнопка переключения темы */
+        .theme-toggle {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            cursor: pointer;
+            color: var(--accent);
+            font-size: 20px;
+        }
+
+        .logo { 
+            font-size: 28px; 
+            font-weight: 300; 
+            color: var(--accent); 
+            margin-bottom: 30px; 
+            letter-spacing: 1px; 
+        }
+
+        .instruction { 
+            text-align: left; 
+            color: var(--instr-text); 
+            font-size: 14px; 
+            line-height: 1.6; 
+            margin-bottom: 30px; 
+        }
+
+        input { 
+            width: 100%; 
+            padding: 12px; 
+            margin: 10px 0; 
+            border: 1px solid var(--input-border); 
+            border-radius: 5px; 
+            outline: none; 
+            background: var(--input-bg);
+            color: var(--text);
+            box-sizing: border-box;
+        }
+
+        button { 
+            background: var(--accent); 
+            color: white; 
+            border: none; 
+            padding: 12px 30px; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            font-weight: 500; 
+            width: 100%; 
+        }
+
+        #recaptcha-container { margin-top: 15px; }
+    </style>
+</head>
+<body data-theme="dark"> <div class="login-card">
+        <i class="fas fa-adjust theme-toggle" onclick="toggleTheme()"></i>
+        <div class="logo">SAFE HUB</div>
+        
+        <div id="step1">
+            <div class="instruction">
+                1. Введите ваше имя для профиля<br>
+                2. Укажите номер телефона в формате +7...<br>
+                3. Дождитесь SMS-кода для подтверждения
+            </div>
+            <input type="text" id="uName" placeholder="Ваше Имя">
+            <input type="text" id="uPhone" placeholder="+7 000 000 00 00">
+            <div id="recaptcha-container"></div>
+            <button onclick="sendSMS()">ПРОДОЛЖИТЬ</button>
+        </div>
+
+        <div id="step2" style="display:none">
+            <div class="instruction">Введите 6-значный код из сообщения</div>
+            <input type="text" id="uCode" placeholder="000 000">
+            <button onclick="verifyCode()">ВОЙТИ</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getDatabase, ref, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCGAxQalQWQD9BB2ExxBuGKG0zMmSUmnj4",
+            authDomain: "planning-with-ai-948ba.firebaseapp.com",
+            databaseURL: "https://planning-with-ai-948ba-default-rtdb.firebaseio.com",
+            projectId: "planning-with-ai-948ba",
+            storageBucket: "planning-with-ai-948ba.appspot.com",
+            messagingSenderId: "496797499992",
+            appId: "1:496797499992:web:d8045ead0ee7efcf61c02d"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        // Функция переключения темы
+        window.toggleTheme = () => {
+            const body = document.body;
+            const currentTheme = body.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            body.setAttribute('data-theme', newTheme);
+            localStorage.setItem('preferred_theme', newTheme);
+        };
+
+        // Загрузка сохраненной темы
+        const savedTheme = localStorage.getItem('preferred_theme') || 'dark';
+        document.body.setAttribute('data-theme', savedTheme);
+
+        window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', { 'size': 'invisible' });
+
+        window.sendSMS = async () => {
+            const name = document.getElementById('uName').value;
+            const phone = document.getElementById('uPhone').value;
+            if(!name || !phone) return alert("Заполните поля");
+            try {
+                const confirmation = await signInWithPhoneNumber(auth, phone, window.recaptchaVerifier);
+                window.confirmationResult = confirmation;
+                localStorage.setItem('temp_name', name);
+                document.getElementById('step1').style.display = 'none';
+                document.getElementById('step2').style.display = 'block';
+            } catch (e) {
+                alert("Ошибка: " + e.message);
+            }
+        };
+
+        window.verifyCode = async () => {
+            try {
+                const result = await window.confirmationResult.confirm(document.getElementById('uCode').value);
+                const phone = result.user.phoneNumber.replace(/\D/g, '');
+                const name = localStorage.getItem('temp_name');
+                await set(ref(db, 'users/' + phone), { name, phone });
+                localStorage.setItem('chat_name', name);
+                localStorage.setItem('chat_phone', phone);
+                window.location.href = '/';
+            } catch (e) {
+                alert("Неверный код!");
+            }
+        };
+    </script>
+</body>
+</html>
